@@ -1,0 +1,406 @@
+{
+  "name": "Hey Historically - 5x Daily Auto Pipeline (Full Binary + Thumbnail)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 13 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 15 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 17 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * *"
+            }
+          ]
+        }
+      },
+      "id": "Schedule_5x_Daily",
+      "name": "5x Daily Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const keys = [\n  'GEMINI_KEY_1',\n  'GEMINI_KEY_2',\n  'GEMINI_KEY_3',\n  'GEMINI_KEY_4',\n  'GEMINI_KEY_5',\n  'GEMINI_KEY_6'\n];\nconst staticData = this.getWorkflowStaticData('global');\nconst idx = (staticData.keyIndex || 0) % keys.length;\nstaticData.keyIndex = idx + 1;\n\nconst now = new Date();\nconst utcHour = now.getUTCHours();\n\nlet format = 'short';\nlet publishAtUtc = new Date(now);\n\nif (utcHour < 11) {\n  format = 'short';\n  publishAtUtc.setUTCHours(12, 0, 0, 0);\n} else if (utcHour < 14) {\n  format = 'long';\n  publishAtUtc.setUTCHours(15, 0, 0, 0);\n} else if (utcHour < 16) {\n  format = 'short';\n  publishAtUtc.setUTCHours(17, 0, 0, 0);\n} else if (utcHour < 18) {\n  format = 'long';\n  publishAtUtc.setUTCHours(19, 0, 0, 0);\n} else {\n  format = 'short';\n  publishAtUtc.setUTCHours(22, 0, 0, 0);\n}\n\nif (publishAtUtc <= now) {\n  publishAtUtc.setUTCDate(publishAtUtc.getUTCDate() + 1);\n}\n\nconst jobId = `${now.toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}_${format}`;\n\nreturn [{\n  json: {\n    jobId,\n    format,\n    publishAt: publishAtUtc.toISOString(),\n    geminiKeys: keys,\n    keyIndex: idx,\n    activeKey: keys[idx],\n    githubOwner: 'YOUR_GITHUB_USERNAME',\n    githubRepo: 'YOUR_PUBLIC_HISTORY_REPO',\n    githubPat: 'YOUR_GITHUB_PAT_WITH_REPO_SCOPE',\n    n8nWebhookBase: 'https://YOUR_N8N_DOMAIN/webhook'\n  }\n}];"
+      },
+      "id": "Config_Rotation",
+      "name": "Config & Key Rotation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst keys = item.geminiKeys;\nconst startIdx = item.keyIndex || 0;\n\nconst pass1Prompt = `You are a historical researcher. Pick ONE bizarre, ironic, or little-known true history story suitable for a ${item.format === 'short' ? '45-second YouTube Short' : '15+ minute 5-chapter documentary'} in the style of Hey Historically. Verify exact dates, rulers, treaties, and locations. Output plain text summary + timeline.`;\n\nlet pass1Text = '';\nlet lastErr = '';\nfor (let attempt = 0; attempt < keys.length; attempt++) {\n  const key = keys[(startIdx + attempt) % keys.length];\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,\n    body: { contents: [{ parts: [{ text: pass1Prompt }] }] },\n    json: true,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true\n  });\n  if (res.statusCode === 200) {\n    pass1Text = res.body?.candidates?.[0]?.content?.parts?.[0]?.text || '';\n    break;\n  }\n  lastErr = `HTTP ${res.statusCode}`;\n}\nif (!pass1Text) throw new Error(`Pass 1 failed across all 6 keys: ${lastErr}`);\n\nconst pass2System = `You are an executive producer and historical documentary director. Convert the verified historical research into strict beat-synced JSON.\\nRULES:\\n1. SHORTS: 110-135 words, 1 chapter, 8-12 beats (3-5s each).\\n2. LONG-FORM: 2,200-2,400 words, EXACTLY 5 chapters (~3 min each, 25-30 beats/chapter).\\n3. Every beat MUST have wiki_query (specific historical entity/map/painting) and fallback_prompt (photorealistic documentary still, no text).\\n4. Output ONLY JSON matching: {\"format\":\"${item.format}\",\"title\":\"...\",\"description\":\"...\",\"tags\":[...],\"thumbnail_prompt\":\"...\",\"thumbnail_text\":\"2-3 WORDS\",\"chapters\":[{\"chapter_number\":1,\"chapter_title\":\"...\",\"beats\":[{\"beat_id\":1,\"narration\":\"...\",\"wiki_query\":\"...\",\"fallback_prompt\":\"...\",\"camera_motion\":\"zoom_in\",\"sfx_cue\":\"none\"}]}]}`;\n\nlet storyboard = null;\nfor (let attempt = 0; attempt < keys.length; attempt++) {\n  const key = keys[(startIdx + attempt) % keys.length];\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,\n    body: {\n      systemInstruction: { parts: [{ text: pass2System }] },\n      contents: [{ parts: [{ text: pass1Text }] }],\n      generationConfig: { responseMimeType: 'application/json' }\n    },\n    json: true,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true\n  });\n  if (res.statusCode === 200) {\n    const raw = res.body?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\n    storyboard = JSON.parse(raw);\n    break;\n  }\n}\nif (!storyboard) throw new Error('Pass 2 failed across all 6 keys');\n\nreturn [{ json: { ...item, storyboard } }];"
+      },
+      "id": "Gemini_Two_Pass",
+      "name": "Gemini Two-Pass (6-Key Failover)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $json.githubOwner }}/{{ $json.githubRepo }}/dispatches",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.githubPat }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"event_type\": \"render-history-video\",\n  \"client_payload\": {\n    \"job_id\": \"{{ $json.jobId }}\",\n    \"storyboard\": {{ JSON.stringify($json.storyboard) }}\n  }\n}",
+        "options": {}
+      },
+      "id": "Dispatch_GitHub_Render",
+      "name": "Dispatch GitHub Actions Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 12,
+        "unit": "minutes"
+      },
+      "id": "Wait_Render",
+      "name": "Wait for Render",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Gemini Two-Pass (6-Key Failover)').item.json.githubOwner }}/{{ $('Gemini Two-Pass (6-Key Failover)').item.json.githubRepo }}/releases/tags/job-{{ $('Gemini Two-Pass (6-Key Failover)').item.json.jobId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Fetch_Release",
+      "name": "Fetch GitHub Release Assets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_APPROVAL_EMAIL@gmail.com",
+        "subject": "=[Approve {{ $('Gemini Two-Pass (6-Key Failover)').item.json.format.toUpperCase() }}] {{ $('Gemini Two-Pass (6-Key Failover)').item.json.storyboard.title }}",
+        "emailType": "html",
+        "message": "={{ (() => { const ctx = $('Gemini Two-Pass (6-Key Failover)').item.json; const assets = $json.assets || []; const videoUrl = (assets.find(a => a.name.endsWith('.mp4')) || {}).browser_download_url || ''; const thumbUrl = (assets.find(a => a.name.endsWith('.jpg')) || {}).browser_download_url || ''; const approveUrl = `${ctx.n8nWebhookBase}/history-approval?jobId=${ctx.jobId}&decision=approve`; const rejectUrl = `${ctx.n8nWebhookBase}/history-approval?jobId=${ctx.jobId}&decision=reject`; return `<h2>${ctx.storyboard.title}</h2><p><b>Format:</b> ${ctx.format} | <b>Scheduled UTC:</b> ${ctx.publishAt}</p><p><img src=\"${thumbUrl}\" style=\"max-width:480px;border-radius:8px;\"/></p><p><a href=\"${videoUrl}\">Download & Preview MP4</a></p><p><a href=\"${approveUrl}\" style=\"padding:10px 18px;background:#16a34a;color:#fff;text-decoration:none;border-radius:6px;\">Approve & Schedule</a> &nbsp; <a href=\"${rejectUrl}\" style=\"padding:10px 18px;background:#dc2626;color:#fff;text-decoration:none;border-radius:6px;\">Reject</a></p>`; })() }}"
+      },
+      "id": "Send_Approval_Email",
+      "name": "Send Gmail Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "path": "history-approval",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "Approval_Webhook",
+      "name": "Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.query.decision }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "If_Approved",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ ($('Fetch GitHub Release Assets').item.json.assets || []).find(a => a.name.endsWith('.mp4'))?.browser_download_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "Download_MP4_Binary",
+      "name": "Download MP4 (Binary)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Gemini Two-Pass (6-Key Failover)').item.json.storyboard.title }}",
+        "regionCode": "US",
+        "categoryId": "27",
+        "binaryPropertyName": "data",
+        "options": {
+          "description": "={{ $('Gemini Two-Pass (6-Key Failover)').item.json.storyboard.description }}",
+          "tags": "={{ $('Gemini Two-Pass (6-Key Failover)').item.json.storyboard.tags.join(',') }}",
+          "privacyStatus": "private",
+          "publishAt": "={{ $('Gemini Two-Pass (6-Key Failover)').item.json.publishAt }}",
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "id": "YouTube_Upload",
+      "name": "YouTube Upload (Scheduled)",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ ($('Fetch GitHub Release Assets').item.json.assets || []).find(a => a.name.endsWith('.jpg'))?.browser_download_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "thumbnail"
+            }
+          }
+        }
+      },
+      "id": "Download_Thumb_Binary",
+      "name": "Download Thumbnail (Binary)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={{ $('YouTube Upload (Scheduled)').item.json.id }}&uploadType=media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "thumbnail",
+        "options": {}
+      },
+      "id": "YouTube_Set_Thumbnail",
+      "name": "YouTube thumbnails.set",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "5x Daily Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config & Key Rotation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config & Key Rotation": {
+      "main": [
+        [
+          {
+            "node": "Gemini Two-Pass (6-Key Failover)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Two-Pass (6-Key Failover)": {
+      "main": [
+        [
+          {
+            "node": "Dispatch GitHub Actions Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch GitHub Actions Render": {
+      "main": [
+        [
+          {
+            "node": "Wait for Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Render": {
+      "main": [
+        [
+          {
+            "node": "Fetch GitHub Release Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch GitHub Release Assets": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Download MP4 (Binary)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Download MP4 (Binary)": {
+      "main": [
+        [
+          {
+            "node": "YouTube Upload (Scheduled)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Upload (Scheduled)": {
+      "main": [
+        [
+          {
+            "node": "Download Thumbnail (Binary)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Thumbnail (Binary)": {
+      "main": [
+        [
+          {
+            "node": "YouTube thumbnails.set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
