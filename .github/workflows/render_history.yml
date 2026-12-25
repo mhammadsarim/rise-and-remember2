@@ -1,0 +1,56 @@
+name: Render History Video
+
+on:
+  repository_dispatch:
+    types: [render-history-video]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Write storyboard JSON
+        env:
+          STORYBOARD_JSON: ${{ toJson(github.event.client_payload.storyboard) }}
+          JOB_ID: ${{ github.event.client_payload.job_id }}
+        run: |
+          mkdir -p work output
+          echo "$STORYBOARD_JSON" > work/storyboard.json
+          echo "JOB_ID=$JOB_ID" >> $GITHUB_ENV
+
+      - name: Render video and thumbnail
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_FALLBACK_KEY }}
+        run: |
+          python render_history.py \
+            --storyboard work/storyboard.json \
+            --voice "en-US-ChristopherNeural" \
+            --out-dir output
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: "job-${{ github.event.client_payload.job_id }}"
+        run: |
+          gh release create "$TAG_NAME" \
+            output/*.mp4 \
+            output/thumbnail.jpg \
+            output/metadata.json \
+            --title "History Render $TAG_NAME" \
+            --notes "Automated render for job ${{ github.event.client_payload.job_id }}"
