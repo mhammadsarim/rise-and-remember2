@@ -1,0 +1,29 @@
+{
+  "format": "short",
+  "title": "The 335-Year War With Zero Casualties",
+  "description": "How the Netherlands and the Isles of Scilly stayed at war for over three centuries without firing a shot.",
+  "tags": ["history", "shorts", "documentary"],
+  "thumbnail_text": "335 YEAR WAR",
+  "chapters": [
+    {
+      "chapter_number": 1,
+      "chapter_title": "Hook",
+      "beats": [
+        {
+          "beat_id": 1,
+          "narration": "Three hundred and thirty-five years. Zero casualties.",
+          "wiki_query": "Isles of Scilly map",
+          "fallback_prompt": "Vintage parchment map of the Isles of Scilly, documentary lighting, no text",
+          "camera_motion": "zoom_in"
+        },
+        {
+          "beat_id": 2,
+          "narration": "Nobody remembered to sign a peace treaty until 1986.",
+          "wiki_query": "17th century warship engraving",
+          "fallback_prompt": "Archival engraving of a 17th-century warship, dramatic lighting, no text",
+          "camera_motion": "pan_right"
+        }
+      ]
+    }
+  ]
+}
