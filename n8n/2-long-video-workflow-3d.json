@@ -1,0 +1,1457 @@
+{
+  "name": "Rise & Remember - Long Videos (2 per week)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                2,
+                5
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "47ad689d-2b20-46ca-9f5b-46b1cb3972bf",
+      "name": "Schedule (Tue + Fri 08:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b7ae9619-7cc3-4195-a2ba-73156129c16b",
+      "name": "Run now (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "github_owner",
+              "value": "YOUR_GITHUB_USERNAME",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "github_repo",
+              "value": "rise-and-remember",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "github_branch",
+              "value": "main",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "email_to",
+              "value": "YOUR_EMAIL@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "email_from",
+              "value": "YOUR_EMAIL@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "6",
+              "name": "channel_name",
+              "value": "Rise & Remember",
+              "type": "string"
+            },
+            {
+              "id": "7",
+              "name": "gemini_keys",
+              "value": "PASTE_KEY_1,PASTE_KEY_2,PASTE_KEY_3",
+              "type": "string"
+            },
+            {
+              "id": "8",
+              "name": "gemini_model",
+              "value": "gemini-flash-latest",
+              "type": "string"
+            },
+            {
+              "id": "9",
+              "name": "long_publish_days",
+              "value": "3,6",
+              "type": "string"
+            },
+            {
+              "id": "10",
+              "name": "long_publish_hour_utc",
+              "value": "15",
+              "type": "string"
+            },
+            {
+              "id": "11",
+              "name": "long_upload",
+              "value": "manual",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "517259bb-84f0-4068-9dd6-293671369288",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        250,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://raw.githubusercontent.com/{{ $('Config').first().json.github_owner }}/{{ $('Config').first().json.github_repo }}/{{ $('Config').first().json.github_branch }}/data/topics.json",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a4f5e215-f583-4d2c-89c9-a26888857262",
+      "name": "Read Topics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        290
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://raw.githubusercontent.com/{{ $('Config').first().json.github_owner }}/{{ $('Config').first().json.github_repo }}/{{ $('Config').first().json.github_branch }}/data/used_topics.json",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "3f8e3a46-db6c-4b35-ac34-6b5db6c15f2a",
+      "name": "Read Used Topics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        750,
+        290
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $('Read Topics').first().json;\nconst topics = typeof raw === 'string' ? JSON.parse(raw) : raw;\nlet used = [];\ntry {\n  const u = $('Read Used Topics').first().json;\n  const root = typeof u === 'string' ? JSON.parse(u) : u;\n  const arr = Array.isArray(root) ? root : (root.used || []);\n  used = arr.map(x => String(x.key || '').toLowerCase());\n} catch (e) {}\nconst all = Object.values(topics.long).flat();\nconst fresh = all.filter(t => !used.includes(t.toLowerCase()));\nif (!fresh.length) throw new Error('Every long-video topic has been used - add more titles to data/topics.json (long section).');\nreturn fresh.sort(() => Math.random() - 0.5).slice(0, 3).map(t => ({ json: { title: t } }));"
+      },
+      "id": "46724184-c2d9-4d3b-bc36-bf9383e546a7",
+      "name": "Pick Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&redirects=1&format=json&titles={{ encodeURIComponent($json.title) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "RiseAndRemember/2.0 (n8n workflow)"
+            }
+          ]
+        }
+      },
+      "id": "2946eff7-232c-4f0c-88b6-86c98825a71a",
+      "name": "Fetch Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1250,
+        290
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cands = $('Pick Candidates').all().map(i => i.json.title);\nlet best = null;\n$input.all().forEach((it, i) => {\n  const page = Object.values((it.json.query && it.json.query.pages) || {})[0] || {};\n  const text = page.extract || '';\n  if (text.length > (best ? best.text.length : 12000)) best = { title: page.title || cands[i], wiki_title: cands[i], text };\n});\nif (!best) throw new Error('No Wikipedia article long enough for: ' + cands.join(', ') + ' - just run the workflow again.');\nconst skip = /^(see also|references|external links|further reading|notes|bibliography|citations|sources|footnotes|gallery)$/i;\nconst bits = best.text.split(/\\n={2,}\\s*([^=\\n]+?)\\s*={2,}\\s*\\n/);\nlet sections = [{ title: 'Introduction', body: bits[0] }];\nfor (let i = 1; i < bits.length; i += 2) {\n  const t = bits[i].trim();\n  if (!skip.test(t)) sections.push({ title: t, body: bits[i + 1] || '' });\n}\nsections = sections.filter(s => s.body.trim().length > 200);\nconst total = sections.reduce((a, s) => a + s.body.length, 0);\nconst target = Math.max(8, Math.min(11, Math.round(total / 6000)));\nconst per = total / target;\nconst chunks = [];\nlet cur = { titles: [], text: '' };\nfor (const s of sections) {\n  cur.titles.push(s.title);\n  cur.text += `\\n[${s.title}]\\n${s.body.trim()}\\n`;\n  if (cur.text.length >= per && chunks.length < target - 1) { chunks.push(cur); cur = { titles: [], text: '' }; }\n}\nif (cur.text.trim().length > 300) chunks.push(cur);\nconst outline = chunks.map(c => c.titles[0]);\nconst base = { video_title: best.title, wiki_title: best.wiki_title, outline };\nconst items = [{ json: { ...base, kind: 'meta', index: -1, intro: sections[0].body.slice(0, 3500) } }];\nchunks.forEach((c, i) => items.push({ json: { ...base, kind: 'chapter', index: i, total: chunks.length, hint_titles: c.titles.slice(0, 4), source: c.text.slice(0, 9000) } }));\nreturn items;"
+      },
+      "id": "81503f4b-fccb-4a2d-84e7-f25ce323f100",
+      "name": "Choose and Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "644ade1a-69e7-4bfa-b3cd-a332245f7ce1",
+      "name": "Loop Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1750,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst inp = $input.first().json;\nconst item = inp.item || inp;\nconst attempt = inp.attempt || 0;\nconst keys = String(cfg.gemini_keys || '').split(',').map(k => k.trim()).filter(Boolean);\nif (!keys.length) throw new Error('Add your Gemini API key(s) in the Config node (gemini_keys), separated by commas.');\nconst key = keys[attempt % keys.length];\nconst model = cfg.gemini_model || 'gemini-flash-latest';\nlet system = '', user = '', maxTokens = 4096;\nconst cfgc = $('Config').first().json;\nconst brand = cfgc.channel_name || 'Rise & Remember';\nsystem = `You are the head writer of \"${brand}\", a premium history documentary YouTube channel for viewers in the United States and Europe. You write spoken narration in clear, elegant American English in the voice of a gripping, witty storyteller who makes history feel like a binge-worthy story: vivid, accurate and educational, with strong hooks, rising stakes, surprising reversals, concrete sensory details and the occasional light dry joke (never about victims or real suffering). Keep an educational tone: never graphic or gory, never hateful, politically neutral; where historians disagree, say so. Always answer with exactly one valid JSON object.`;\nconst DIRECT = `DIRECTING: the video is a stylized 3D animated diorama with cute toy-like characters (never realistic, never gory). Each scene is shown on a 3D stage, so you must direct it.\\n- Split the narration into scenes. A scene is one or two sentences (16 to 32 words). The \"text\" of all scenes, joined in order, is the complete narration.\\n- Match the setting to the story: sea for voyages, desert for Egypt and Arabia, battlefield for battles, map to show a journey or territories (give \"places\"), throne for court scenes, castle for sieges, city for trade and politics. Vary settings and never repeat the same camera twice in a row.\\n- Use 1 to 3 characters per scene. The character who \"talk\"s moves its mouth, so give \"talk\" to the one the sentence is about, and give the others an action that matches the sentence (fight, march, cheer, bow, fall...). For map scenes leave \"cast\" empty.\\n- Use \"impact\": true on dramatic reveals (about one scene in five), extras \"army\" for big battles, and a \"label\" (a year, place or name from the source text, max 4 words) on about one scene in three.`;\nif (item.kind === 'meta') {\n  user = `Video subject: \"${item.video_title}\".\n\nIntroduction of the source article:\n${item.intro}\n\nPlanned chapters (from the article's sections): ${item.outline.join(' | ')}\n\nThe video is a stylized 3D animated diorama with cute toy-like characters. Define 2 to 4 recurring characters that fit this story (toy-like role figures, never real-person likenesses; \"id\" is one lowercase word such as king, general, monk). Create the packaging for a 15 to 20 minute story-driven video. Return JSON exactly in this shape:\n{\n  \"title\": \"max 70 characters, clear and curious, truthful, contains the main keyword, not ALL CAPS\",\n  \"description\": \"4 to 6 sentences with natural search keywords. No timestamps and no links.\",\n  \"tags\": [\"12 to 15 relevant tags\"],\n  \"mood\": \"one of: war, love, mystery, tragedy, triumph, wisdom\",\n  \"thumbnail_text\": \"2 to 4 words, ALL CAPS, dramatic\",\n  \"thumbnail_style\": \"bold | cinematic | minimal\",\n  \"thumbnail_prompt\": \"background image prompt: cinematic, dramatic lighting, no text, no face, no real person likeness\",\n  \"characters\": [{\"id\": \"king\", \"look\": {\"hat\": \"crown|helmet|turban|cap|hood|laurel|tricorn|feather|none\", \"skin\": \"pale|tan|brown|dark\", \"cloth\": \"red|blue|green|gold|purple|white|black|orange|brown|grey|teal|pink|yellow|crimson|navy\", \"beard\": false, \"prop\": \"sword|staff|scroll|torch|flag|spear|cannon|none\", \"shield\": false}}]\n}`;\n  maxTokens = 4096;\n} else {\n  let prev = [];\n  try { prev = $('Collect Result').all().map(i => i.json).filter(x => x.kind === 'chapter').sort((a, b) => a.index - b.index); } catch (e) {}\n  const last = prev.length ? String(prev[prev.length - 1].data.narration || '') : '';\n  const recap = last ? last.split(/(?<=[.!?])\\s+/).slice(-3).join(' ') : '';\n  let castIds = 'king, soldier, sage, trader';\n  try { const mr = $('Collect Result').all().map(i => i.json).find(x => x.kind === 'meta'); if (mr && mr.data && Array.isArray(mr.data.characters)) castIds = mr.data.characters.map(x => x.id).join(', '); } catch (e) {}\n  const isFirst = item.index === 0, isLast = item.index === item.total - 1;\n  const role = isFirst\n    ? 'This is the FIRST chapter: open with a powerful cold-open hook in the very first sentence, then set the scene and promise what the viewer will learn. Never start with \"Welcome\" or \"In this video\".'\n    : (isLast\n      ? 'This is the LAST chapter: resolve the story, explain the legacy and why it still matters today, then end with one memorable closing thought and a short invitation to subscribe to ' + brand + '.'\n      : 'This is a MIDDLE chapter: advance the story with a clear arc, a smooth transition from the previous chapter, and one memorable detail. Do not repeat earlier content.');\n  user = `Video: \"${item.video_title}\" - chapter ${item.index + 1} of ${item.total}.\nWhole-video outline: ${item.outline.join(' | ')}\n${recap ? `Last sentences of the previous chapter (continue naturally, do not repeat): \"${recap}\"` : ''}\n\n${role}\n\nUse ONLY facts that appear in the SOURCE TEXT below. Never invent quotes, dialogue, numbers or dates. You may add widely known context only if you are certain it is true.\n\nSOURCE TEXT (sections: ${item.hint_titles.join(', ')}):\n${item.source}\n\nWrite 300 to 360 words of narration for this chapter (about two minutes spoken), delivered as scenes. Use only these character ids: ${castIds}.\\n\\n${DIRECT}\\n\\nEach scene object has this shape: {\"text\": \"one or two sentences of narration\", \"setting\": \"plains|desert|sea|castle|forest|mountains|city|battlefield|throne|map|camp|snow|village|temple\", \"time\": \"day|dawn|dusk|night|storm|indoor\", \"camera\": \"wide|medium|closeup|orbit|dolly_in|dolly_out|crane|low_hero|pan|top_down\", \"cast\": [{\"id\": \"king\", \"action\": \"talk|idle|march|walk|run|fight|cheer|bow|point|fall|kneel|think|shrug|sneak\", \"emotion\": \"neutral|happy|angry|scared|sad|smug|shocked\"}], \"extras\": \"none|few|army\", \"fx\": \"none|smoke|snow|rain|dust|embers|sparks\", \"impact\": false, \"label\": \"optional, e.g. 1884 - BERLIN\", \"places\": [\"only for setting map: 2 to 4 place names in route order\"]}\\n Short and medium sentences, concrete details, no filler, no emojis, never mention AI.\nReturn JSON exactly in this shape:\n{\n  \"title\": \"chapter title, max 6 words, evocative\",\n  \"scenes\": [ 14 to 20 scene objects ]\n}`;\n  maxTokens = 8192;\n}\nconst request_body = {\n  systemInstruction: { parts: [{ text: system }] },\n  contents: [{ role: 'user', parts: [{ text: user }] }],\n  generationConfig: { temperature: 0.85, responseMimeType: 'application/json', maxOutputTokens: maxTokens },\n  safetySettings: ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT']\n    .map(c => ({ category: c, threshold: 'BLOCK_ONLY_HIGH' }))\n};\nreturn [{ json: { item, attempt, key, key_count: keys.length, model, request_body } }];"
+      },
+      "id": "1b4e3849-062f-4c27-90ff-2f48036a8ed4",
+      "name": "Build Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.model }}:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $json.key }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request_body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "fcd1fe04-38ce-4382-a14e-23540b740f17",
+      "name": "Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        290
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Build Request').last().json;\nconst r = $json;\nconst cand = (r.candidates || [])[0];\nconst text = ((cand && cand.content && cand.content.parts) || []).map(p => p.text || '').join('');\nif (!text) return [{ json: { ok: false, reason: 'empty reply: ' + ((cand && cand.finishReason) || (r.promptFeedback && r.promptFeedback.blockReason) || 'unknown') } }];\nlet data;\ntry { data = JSON.parse(text.replace(/^\\s*```(?:json)?/i, '').replace(/```\\s*$/, '').trim()); }\ncatch (e) { return [{ json: { ok: false, reason: 'model returned invalid JSON' } }]; }\nconst item = st.item;\nif (item.kind === 'meta') {\n  if (!data.title || !data.description) return [{ json: { ok: false, reason: 'meta incomplete' } }];\n  if (!Array.isArray(data.characters) || data.characters.length < 2) return [{ json: { ok: false, reason: 'characters missing' } }];\n} else {\n  if (!Array.isArray(data.scenes) || data.scenes.length < 8 || data.scenes.some(s => !s || !s.text)) return [{ json: { ok: false, reason: 'scenes missing' } }];\n  data.narration = data.scenes.map(s => String(s.text).trim()).join(' ');\n  if (data.narration.split(/\\s+/).length < 200) return [{ json: { ok: false, reason: 'chapter too short' } }];\n}\nreturn [{ json: { ok: true, data, item } }];"
+      },
+      "id": "08c775a0-2f05-4282-bce5-7b46c5596f13",
+      "name": "Parse Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        210
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3aafef77-35ee-49cd-bdd8-5a4f5cf6e502",
+      "name": "Reply OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2720,
+        210
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Build Request').last().json;\nconst err = $json.error || {};\nconst code = String(err.httpCode || err.code || '').trim();\nlet raw = '';\ntry { raw = JSON.stringify($json); } catch (e) { raw = ''; }\n// Google's own text is inside the error description, e.g. {\"error\":{\"message\":\"API key not valid...\"}}\nlet google = '';\nconst mm = raw.match(/\\\\\"message\\\\\":\\s*\\\\\"([^\"\\\\]{4,260})/);\nif (mm) google = mm[1];\nlet reason = $json.error\n  ? [code ? 'HTTP ' + code : '', google, String(err.message || ''), String(err.description || '').slice(0, 200)].filter(Boolean).join(' | ')\n  : String($json.reason || 'unknown');\nconst low = (reason + ' ' + raw).toLowerCase();\nconst retryable = /429|resource_exhausted|quota|rate.?limit|too many requests|overloaded|unavailable|503|500|502|504|timeout|timed out|econn|etimedout|socket/.test(low) || !$json.error;\nconst keyProblem = /api key not valid|api_key_invalid|invalid api key|permission_denied|api key expired|has been suspended/.test(low);\nconst fatal = !!$json.error && !retryable;\nconst attempt = (st.attempt || 0) + 1;\nconst n = st.key_count;\nlet giveUp, wait_seconds;\nif (fatal) {\n  // a permanent error: another key only helps when the key itself is the problem\n  giveUp = keyProblem ? attempt >= n : attempt >= Math.min(n, 2);\n  wait_seconds = giveUp ? 0 : 2;\n} else {\n  const cycles = Math.floor(attempt / n);\n  const waits = [30, 75, 300, 900, 1800, 3600, 3600, 7200, 7200];\n  const finished = attempt % n === 0;\n  giveUp = cycles >= waits.length;\n  wait_seconds = giveUp ? 0 : (finished ? waits[cycles - 1] : 3);\n}\nconst hint = keyProblem ? 'A Gemini key is wrong or not enabled: create it again in Google AI Studio (Create API key in new project), paste it with no spaces or quotes.'\n  : /location|not supported in your|failed_precondition/.test(low) ? 'Google does not allow the Gemini API from the country where this n8n server runs. Use n8n Cloud or a server in a supported country.'\n  : /developer instruction|systeminstruction|response.?mime|unsupported/.test(low) ? 'This model does not support system instructions or JSON mode. Set gemini_model to gemini-flash-latest in the Config node.'\n  : /not found|404/.test(low) ? 'The model name in the Config node (gemini_model) does not exist. Use gemini-flash-latest.'\n  : fatal ? 'Google rejected the request itself (not a limit problem). Read the reason above.' : '';\nreturn [{ json: { item: st.item, attempt, wait_seconds, giveUp, fatal, hint, reason: (reason + (hint ? ' || FIX: ' + hint : '')).slice(0, 700) } }];"
+      },
+      "id": "05173327-28ad-42dc-b025-15342c360287",
+      "name": "Retry Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.giveUp }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2569ab37-2b95-47b9-8b1b-64ed2c1aa544",
+      "name": "Give Up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2720,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.wait_seconds }}",
+        "unit": "seconds"
+      },
+      "id": "1a7d2bb6-80f8-4633-8d8b-a1a1d373db2d",
+      "name": "Wait to Retry",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2960,
+        530
+      ],
+      "webhookId": "9e04e0ed-48a5-47c6-8bad-e0fe155dfc4a"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.email_from }}",
+        "toEmail": "={{ $('Config').first().json.email_to }}",
+        "subject": "Rise & Remember: Gemini failed - nothing was posted",
+        "emailFormat": "html",
+        "html": "=<p>The workflow stopped because Gemini kept failing.</p><p><b>Exact reason:</b> {{ $json.reason }}</p><p>If it says a limit or quota, run the workflow again later (or add more keys in the Config node). Any other reason is a setup problem and waiting will not fix it.</p>",
+        "options": {}
+      },
+      "id": "f258c987-81ca-4528-8360-317b11cb1a63",
+      "name": "Email: Gave Up",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2960,
+        370
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { kind: $json.item.kind, index: $json.item.index, data: $json.data } }];"
+      },
+      "id": "3bccd3d4-4ade-438f-8270-c7c853112ca4",
+      "name": "Collect Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 8,
+        "unit": "seconds"
+      },
+      "id": "67fe308e-a590-4730-a08f-ea1c29d2972d",
+      "name": "Pace Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3250,
+        130
+      ],
+      "webhookId": "c16f9c1c4f644aa9808133db2876dad9"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst meta = rows.find(r => r.kind === 'meta');\nconst chs = rows.filter(r => r.kind === 'chapter').sort((a, b) => a.index - b.index);\nif (!meta || chs.length < 6) throw new Error('The script came out incomplete - run the workflow again.');\nconst plan = $('Choose and Plan').first().json;\nconst words = chs.reduce((a, c) => a + c.data.narration.split(/\\s+/).length, 0);\nconst slug = String(meta.data.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);\nconst series = {\n  format: 'long', series_id: `${slug}-${Date.now()}`, title: meta.data.title, description: meta.data.description,\n  tags: meta.data.tags, mood: meta.data.mood, thumbnail_text: meta.data.thumbnail_text,\n  thumbnail_style: meta.data.thumbnail_style, thumbnail_prompt: meta.data.thumbnail_prompt,\n  wiki_title: plan.wiki_title, topic: plan.video_title, characters: meta.data.characters,\n  chapters: chs.map(c => ({\n    title: c.data.title, narration: c.data.narration,\n    scenes: c.data.scenes.slice(0, 40).map(s => ({ ...s, text: String(s.text).slice(0, 420) }))\n  }))\n};\nconst esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst body = series.chapters.map((c, i) => `<h3>${i + 1}. ${esc(c.title)}</h3><p>${esc(c.narration)}</p>`).join('');\nconst subject = `Approve SCRIPT: ${series.title}`;\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:640px\">\n<h2>${esc(series.title)}</h2>\n<p style=\"color:#555\">About ${words} words (roughly ${Math.round(words / 155)} minutes). Source: Wikipedia - ${esc(plan.wiki_title)}. Skim for facts you doubt, then decide.</p>\n<p><a href=\"${$execution.resumeFormUrl}\" style=\"background:#ff5a1f;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold\">Approve or reject the script</a></p>\n<hr>${body}</div>`;\nreturn [{ json: { series, words, subject, html } }];"
+      },
+      "id": "918e432e-57d1-46d7-bb4f-b0bbd50c79c2",
+      "name": "Assemble Script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3500,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.email_from }}",
+        "toEmail": "={{ $('Config').first().json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "cc6f06be-87cc-4b7d-a857-50d24b2383c6",
+      "name": "Email: Script",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3750,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve this script?",
+        "formDescription": "Approve starts the video render (about 30 to 60 minutes).",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {},
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours"
+      },
+      "id": "6b8ccd7e-9f41-4f06-8254-23e2a58df32e",
+      "name": "Wait for Script Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4000,
+        290
+      ],
+      "webhookId": "9a524e67-6b3c-4e47-a8a9-38f9d97d9b0d"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.Decision }}",
+              "rightValue": "Approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "175b0e1e-1d70-4a01-8723-cab3c14baf85",
+      "name": "Script Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4250,
+        290
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0b211a22-cb12-427e-a828-884ff9529733",
+      "name": "Script rejected - stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4500,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.github_owner }}/{{ $('Config').first().json.github_repo }}/dispatches",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-rise-and-remember"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'render-video', client_payload: { series: (() => { const s = JSON.parse(JSON.stringify($('Assemble Script').first().json.series)); delete s.description; delete s.tags; (s.chapters || []).forEach(c => { if (c.scenes && c.scenes.length) delete c.narration; }); return JSON.stringify(s); })(), callback_url: $execution.resumeUrl + '/render' } }) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "00530560-7230-40bf-8950-697a5cd533df",
+      "name": "GitHub: Render Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4500,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "options": {
+          "webhookSuffix": "render"
+        },
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 300,
+        "resumeUnit": "minutes"
+      },
+      "id": "8c488c78-e19c-40ed-81b5-27c82790c004",
+      "name": "Wait for Render",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4750,
+        290
+      ],
+      "webhookId": "947a2c32-2845-473e-84e2-642c938bc1d1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || {};\nif (body.status !== 'ok' || !body.result) throw new Error('Render failed on GitHub - open the Actions tab of your repo to see why.');\nconst r = body.result;\nconst series = $('Assemble Script').first().json.series;\nconst base = `https://github.com/${body.repo}/releases/download/${r.tag}`;\nconst video_url = `${base}/${r.video.file}`;\nconst thumbnail_url = `${base}/${r.thumbnail_file}`;\nconst mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;\nconst stamps = r.chapters.map(c => `${mmss(c.start)} ${c.title}`).join('\\n');\nconst notes = [`Source material: Wikipedia - ${series.wiki_title} (CC BY-SA).`];\nif (r.credits) notes.push(`Image credits:\\n${r.credits}`);\nif (r.synthetic) notes.push('Some scenes are AI-generated illustrations.');\nconst description = `${series.description}\\n\\nCHAPTERS\\n${stamps}\\n\\n${notes.join('\\n\\n')}\\n\\nSubscribe to ${series.channel || 'Rise & Remember'} for new history documentaries every week.`.slice(0, 4900);\nconst tags = (series.tags || []).join(',').slice(0, 450);\nconst esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst subject = `Approve VIDEO: ${series.title}`;\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:640px\">\n<h2>${esc(series.title)}</h2>\n<p>Length: about ${Math.round(r.video.seconds / 60)} minutes.${r.synthetic ? ' Uses AI-generated scenes (will be labeled as synthetic).' : ''}</p>\n<ul><li><a href=\"${video_url}\">Download / watch the video</a></li><li><a href=\"${thumbnail_url}\">View thumbnail</a></li></ul>\n<p><a href=\"${$execution.resumeFormUrl}\" style=\"background:#ff5a1f;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold\">Approve or reject the video</a></p>\n</div>`;\nreturn [{ json: { series, video_url, thumbnail_url, description, tags, synthetic: !!r.synthetic, subject, html } }];"
+      },
+      "id": "d173b3fc-4717-4c3a-8738-da30c3cd63ed",
+      "name": "Prepare Video Approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5000,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.email_from }}",
+        "toEmail": "={{ $('Config').first().json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "ace9dfe7-991c-4a79-a98f-bfa0e04bef62",
+      "name": "Email: Ask Video Approval",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5250,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve this video?",
+        "formDescription": "Approve schedules it (auto mode) or emails you the upload details (manual mode).",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {},
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 48,
+        "resumeUnit": "hours"
+      },
+      "id": "ed8c4e98-6526-4aab-819a-9810b013155d",
+      "name": "Wait for Video Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5500,
+        290
+      ],
+      "webhookId": "681db009-2c1d-4e0a-8a2e-aa8e3c7a5653"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.Decision }}",
+              "rightValue": "Approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d93c61a8-f0c6-4814-8f9d-d7c9d050bca6",
+      "name": "Video Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5750,
+        290
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1f927da9-ceca-43a5-9f5f-047be0c87f18",
+      "name": "Video rejected - stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6000,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $('Config').first().json.long_upload === 'auto' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ef34a83a-47d7-433a-b293-69aeda95f08b",
+      "name": "Auto upload?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6000,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare Video Approval').first().json;\nconst esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:640px\">\n<h3>Upload this in YouTube Studio</h3>\n<ol><li>Download the video: <a href=\"${p.video_url}\">video</a> and the thumbnail: <a href=\"${p.thumbnail_url}\">thumbnail</a></li>\n<li>Studio > Create > Upload videos, select the file.</li><li>Paste the title, description and tags below. Pick the thumbnail. ${p.synthetic ? 'Under \"Altered content\" choose Yes (AI-generated scenes).' : ''}</li></ol>\n<p><b>Title</b><br>${esc(p.series.title)}</p>\n<p><b>Tags</b><br>${esc(p.tags)}</p>\n<p><b>Description</b></p><pre style=\"white-space:pre-wrap;font-family:inherit\">${esc(p.description)}</pre></div>`;\nreturn [{ json: { subject: `Upload details: ${p.series.title}`, html } }];"
+      },
+      "id": "155645e7-ac16-4922-a8fa-6471507b50a6",
+      "name": "Build Manual Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6250,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.email_from }}",
+        "toEmail": "={{ $('Config').first().json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "62cd3cc4-4e4b-43d4-8d63-05f4b919a1eb",
+      "name": "Email: Manual Upload Details",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        6500,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Prepare Video Approval').first().json;\nconst cfg = $('Config').first().json;\nconst days = String(cfg.long_publish_days || '3,6').split(',').map(x => parseInt(x.trim(), 10));\nconst hour = parseInt(cfg.long_publish_hour_utc || '15', 10);\nlet t = null;\nfor (let add = 0; add < 9 && t === null; add++) {\n  const d = new Date(Date.now() + add * 86400000);\n  const cand = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour, 0, 0);\n  if (days.includes(new Date(cand).getUTCDay()) && cand >= Date.now() + 2 * 3600 * 1000) t = cand;\n}\nreturn [{ json: { video_url: p.video_url, thumbnail_url: p.thumbnail_url, title: p.series.title.slice(0, 100),\n  description: p.description, tags: p.tags, synthetic: p.synthetic, publishAt: new Date(t).toISOString() } }];"
+      },
+      "id": "60e2cc1a-4477-4923-aaf8-2f0b3f5deff9",
+      "name": "Build Upload Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6250,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.video_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "9c8fd0fa-aef0-488f-97fd-a2b01ce2e084",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6500,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Build Upload Item').item.json.title }}",
+        "regionCode": "US",
+        "categoryId": "27",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Build Upload Item').item.json.description }}",
+          "tags": "={{ $('Build Upload Item').item.json.tags }}",
+          "privacyStatus": "private",
+          "publishAt": "={{ $('Build Upload Item').item.json.publishAt }}",
+          "selfDeclaredMadeForKids": false,
+          "notifySubscribers": true,
+          "defaultLanguage": "en"
+        }
+      },
+      "id": "8160f28d-5a65-46a1-83cb-3caeea9edae5",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        6750,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Upload to YouTube').item.json.id, status: { privacyStatus: 'private', publishAt: $('Build Upload Item').item.json.publishAt, selfDeclaredMadeForKids: false, containsSyntheticMedia: !!$('Build Upload Item').item.json.synthetic } }) }}"
+      },
+      "id": "e0d1de6a-9871-47d2-babe-385f93353cf5",
+      "name": "Mark AI Label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7000,
+        130
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Build Upload Item').item.json.thumbnail_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "thumb"
+            }
+          }
+        }
+      },
+      "id": "5e177fbb-267a-4bd0-bc41-e4ab50af164c",
+      "name": "Download Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7250,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => {\n  i.binary.thumb.mimeType = 'image/jpeg';\n  i.binary.thumb.fileName = 'thumbnail.jpg';\n  return i;\n});"
+      },
+      "id": "7cba16ed-2b51-4721-b597-da219c3e047f",
+      "name": "Fix Thumbnail Type",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7500,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={{ $('Upload to YouTube').item.json.id }}&uploadType=media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "image/jpeg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "thumb"
+      },
+      "id": "cd3493bb-ebb4-4970-a947-1925a68dc1a7",
+      "name": "Set Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7750,
+        130
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const id = $('Upload to YouTube').first().json.id;\nconst when = $('Build Upload Item').first().json.publishAt.slice(0, 16).replace('T', ' ');\nconst title = $('Prepare Video Approval').first().json.series.title;\nreturn [{ json: { subject: `Scheduled: ${title}`, html: `<p>Scheduled on YouTube: <a href=\"https://youtube.com/watch?v=${id}\">watch</a> (goes live ${when} UTC).</p>` } }];"
+      },
+      "id": "09220342-cd14-4b58-b20a-00e64afecbd1",
+      "name": "Summarize Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8000,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Config').first().json.email_from }}",
+        "toEmail": "={{ $('Config').first().json.email_to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "cf825dcd-b125-4687-b030-190ac91d146a",
+      "name": "Email: Done",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        8250,
+        130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Long video workflow\n1. Edit **Config**: GitHub username/repo, your email, Gemini keys (comma separated).\n2. Credentials: **GitHub** (Header Auth), **SMTP** (Gmail app password), **YouTube OAuth2**.\n3. `long_upload`: **manual** = you get an email with everything to paste into YouTube Studio (safest). **auto** = n8n uploads (big files may fail on n8n Cloud).\n4. **Run now (test)**, then **Publish**. Runs Tue + Fri 08:00 UTC.\nFull guide: SETUP.md",
+        "height": 280,
+        "width": 560
+      },
+      "id": "98c5f762-e553-48af-8e76-90afe1751134",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -180
+      ]
+    }
+  ],
+  "connections": {
+    "Build Request": {
+      "main": [
+        [
+          {
+            "node": "Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply OK?": {
+      "main": [
+        [
+          {
+            "node": "Collect Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Handler": {
+      "main": [
+        [
+          {
+            "node": "Give Up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Give Up?": {
+      "main": [
+        [
+          {
+            "node": "Email: Gave Up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait to Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait to Retry": {
+      "main": [
+        [
+          {
+            "node": "Build Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule (Tue + Fri 08:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (test)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Topics": {
+      "main": [
+        [
+          {
+            "node": "Read Used Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Used Topics": {
+      "main": [
+        [
+          {
+            "node": "Pick Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Candidates": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article": {
+      "main": [
+        [
+          {
+            "node": "Choose and Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose and Plan": {
+      "main": [
+        [
+          {
+            "node": "Loop Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Items": {
+      "main": [
+        [
+          {
+            "node": "Assemble Script",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Result": {
+      "main": [
+        [
+          {
+            "node": "Pace Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pace Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Script": {
+      "main": [
+        [
+          {
+            "node": "Email: Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Script": {
+      "main": [
+        [
+          {
+            "node": "Wait for Script Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Script Approval": {
+      "main": [
+        [
+          {
+            "node": "Script Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Script Approved?": {
+      "main": [
+        [
+          {
+            "node": "GitHub: Render Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Script rejected - stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub: Render Video": {
+      "main": [
+        [
+          {
+            "node": "Wait for Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Render": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video Approval": {
+      "main": [
+        [
+          {
+            "node": "Email: Ask Video Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Ask Video Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for Video Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Video Approval": {
+      "main": [
+        [
+          {
+            "node": "Video Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Approved?": {
+      "main": [
+        [
+          {
+            "node": "Auto upload?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Video rejected - stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto upload?": {
+      "main": [
+        [
+          {
+            "node": "Build Upload Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Manual Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Manual Email": {
+      "main": [
+        [
+          {
+            "node": "Email: Manual Upload Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Upload Item": {
+      "main": [
+        [
+          {
+            "node": "Download Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube": {
+      "main": [
+        [
+          {
+            "node": "Mark AI Label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark AI Label": {
+      "main": [
+        [
+          {
+            "node": "Download Thumbnail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Thumbnail": {
+      "main": [
+        [
+          {
+            "node": "Fix Thumbnail Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix Thumbnail Type": {
+      "main": [
+        [
+          {
+            "node": "Set Thumbnail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Thumbnail": {
+      "main": [
+        [
+          {
+            "node": "Summarize Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Upload": {
+      "main": [
+        [
+          {
+            "node": "Email: Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "pinData": {},
+  "active": false
+}

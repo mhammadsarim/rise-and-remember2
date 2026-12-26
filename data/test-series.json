@@ -1,0 +1,7 @@
+{"format":"short","series_id":"test-hastings","title":"The Battle of Hastings","mood":"war","topic":"Battle of Hastings","wiki_title":"","thumbnail_text":"WHO WILL RULE ENGLAND",
+ "characters":[{"id":"harold","look":{"hat":"crown","skin":"pale","cloth":"crimson","beard":true,"prop":"sword"}},{"id":"william","look":{"hat":"helmet","skin":"tan","cloth":"navy","prop":"spear","shield":true}},{"id":"monk","look":{"hat":"hood","skin":"brown","cloth":"green","prop":"scroll"}}],
+ "parts":[{"part":1,"labels":[],"scenes":[
+  {"text":"In ten sixty six, the king of England died without an heir.","setting":"throne","camera":"closeup","label":"1066 - ENGLAND","cast":[{"id":"harold","action":"talk","emotion":"sad"},{"id":"monk","action":"shrug","emotion":"scared"}]},
+  {"text":"Suddenly, three men wanted his crown.","setting":"map","places":["Normandy","Hastings","London"]},
+  {"text":"William sailed across the stormy sea to take it by force.","setting":"sea","camera":"orbit","impact":true,"fx":"rain","time":"storm","cast":[{"id":"william","action":"point","emotion":"angry"},{"id":"monk","action":"cheer","emotion":"happy"}]},
+  {"text":"Then came the battle that changed England forever. Only one man would walk away as king.","setting":"battlefield","camera":"low_hero","extras":"army","impact":true,"cast":[{"id":"harold","action":"fight","emotion":"angry"},{"id":"william","action":"fight","emotion":"angry"}]}]}]}

@@ -1,0 +1,12 @@
+{
+  "name": "rise-and-remember-3d",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D animated history video renderer (three.js + headless Chromium + ffmpeg)",
+  "dependencies": {
+    "@fontsource/poppins": "5.1.0",
+    "playwright-core": "1.49.1",
+    "three": "0.170.0"
+  }
+}
